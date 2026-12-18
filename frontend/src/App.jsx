@@ -5,15 +5,22 @@ function App() {
   const [tasks, setTasks] = useState([]);
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState(null);
   const API = "http://localhost:5000/api/tasks";
 
   const fetchTasks = async () => {
     try {
+      setLoading(true);
+      setError(null);
       const response = await fetch(API);
+      if (!response.ok) throw new Error("Failed to fetch tasks");
       const data = await response.json();
       setTasks(data);
     } catch (error) {
-      alert("Unable to connect to server");
+      setError(error.message || "Unable to connect to server");
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -30,27 +37,41 @@ function App() {
     }
 
     try {
+      setLoading(true);
+      setError(null);
       const response = await fetch(API, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, description }),
       });
 
-      if (!response.ok) throw new Error("Failed to add task");
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.message || "Failed to add task");
+      }
 
+      const newTask = await response.json();
+      // Use the server-returned task to preserve all fields including defaults
+      setTasks(prev => [newTask, ...prev]);
       setTitle("");
       setDescription("");
-      fetchTasks();
     } catch (error) {
-      alert(error.message);
+      setError(error.message || "Failed to add task");
+    } finally {
+      setLoading(false);
     }
   };
 
   const deleteTask = async (id) => {
     if (!window.confirm("Delete this task?")) return;
 
-    await fetch(`${API}/${id}`, { method: "DELETE" });
-    fetchTasks();
+    try {
+      const response = await fetch(`${API}/${id}`, { method: "DELETE" });
+      if (!response.ok) throw new Error("Failed to delete task");
+      setTasks(prev => prev.filter(task => task._id !== id));
+    } catch (error) {
+      setError(error.message || "Failed to delete task");
+    }
   };
 
   const updateTask = async (task) => {
